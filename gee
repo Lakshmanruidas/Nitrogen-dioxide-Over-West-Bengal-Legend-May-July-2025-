@@ -1,0 +1,100 @@
+// Load West Bengal boundary
+var india = ee.FeatureCollection("FAO/GAUL/2015/level1");
+var westBengal = india
+  .filter(ee.Filter.eq('ADM1_NAME', 'West Bengal'))
+  .filter(ee.Filter.eq('ADM0_NAME', 'India'));
+
+// Load Sentinel-5P NO2 ImageCollection
+var no2 = ee.ImageCollection("COPERNICUS/S5P/OFFL/L3_NO2");
+
+// Filter date and select NO2 band
+var image = no2
+  .filterDate('2025-05-01', '2025-07-31')
+  .select('NO2_column_number_density')
+  .mean()
+  .clip(westBengal);
+
+// Visualization parameters
+var band_viz = {
+  min: 0,
+  max: 0.0002,
+  palette: ['black', 'blue', 'purple', 'cyan', 'green', 'yellow', 'red']
+};
+
+// Add image to map
+Map.centerObject(westBengal, 7);
+Map.addLayer(image, band_viz, 'NO2 Mean (May–July 2025) - West Bengal');
+
+// ---------------------------
+// Legend (bottom right)
+// ---------------------------
+
+// Create the legend panel
+var legend = ui.Panel({
+  style: {
+    position: 'bottom-right',
+    padding: '8px 15px'
+  }
+});
+
+// Title for legend
+var legendTitle = ui.Label({
+  value: 'NO₂ (mol/m²)',
+  style: {
+    fontWeight: 'bold',
+    fontSize: '14px',
+    margin: '0 0 4px 0',
+    padding: '0'
+  }
+});
+legend.add(legendTitle);
+
+// Color bar palette
+var makeColorBar = function(palette) {
+  var colorBar = ui.Thumbnail({
+    image: ee.Image.pixelLonLat().select(0)
+             .multiply((band_viz.max - band_viz.min) / 100.0)
+             .add(band_viz.min),
+    params: {
+      bbox: [0, 0, 100, 10],
+      dimensions: '100x10',
+      format: 'png',
+      min: band_viz.min,
+      max: band_viz.max,
+      palette: palette
+    },
+    style: {stretch: 'horizontal', maxHeight: '15px', margin: '0px 8px'}
+  });
+  return colorBar;
+};
+
+// Add color bar and labels
+legend.add(makeColorBar(band_viz.palette));
+
+var legendLabels = ui.Panel({
+  layout: ui.Panel.Layout.flow('horizontal'),
+  style: {stretch: 'horizontal', margin: '4px 8px'}
+});
+
+legendLabels.add(ui.Label(band_viz.min.toString(), {margin: '0 4px'}));
+legendLabels.add(ui.Label(
+  ((band_viz.min + band_viz.max)/2).toPrecision(1), {margin: '0 4px', textAlign: 'center', stretch: 'horizontal'}));
+legendLabels.add(ui.Label(band_viz.max.toString(), {margin: '0 4px'}));
+
+legend.add(legendLabels);
+
+// Add legend to the map
+Map.add(legend);
+
+// ---------------------------
+// Export to Google Drive
+// ---------------------------
+Export.image.toDrive({
+  image: image,
+  description: 'WestBengal_NO2_2025_May_July',
+  folder: 'EarthEngineExports',
+  fileNamePrefix: 'NO2_WestBengal_2025_May_July',
+  region: westBengal.geometry(),
+  scale: 1000,
+  maxPixels: 1e13
+});
